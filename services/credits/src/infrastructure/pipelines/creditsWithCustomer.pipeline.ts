@@ -47,27 +47,31 @@ export const buildCreditsWithCustomerPipeline = (
     },
     // Stage 3 — NUEVO: descarta créditos cuyo customer no matcheó el filtro
     { $match: { customerInfo: { $ne: [] } } },
-    // Stage 3.5 — NUEVO: último Payment generado de cada crédito
-    {
-      $lookup: {
-        from: CollectionNameEnum.PAYMENTS,
-        let: { creditId: "$_id" },
-        pipeline: [
-          { $match: { $expr: { $eq: ["$creditId", "$$creditId"] } } },
-          { $sort: { createdAt: -1 } },
-          { $limit: 1 },
-          { $project: { _id: 0, createdAt: 1, transactionStatus: 1, total: 1 } }
-        ],
-        as: "lastPayment",
-      },
-    },
-    { $unwind: { path: "$lastPayment", preserveNullAndEmptyArrays: true } },
     // Stage 4: Sort results consistently for pagination
     { $sort: { createdAt: -1 } },
 
     {
       $facet: {
-        data: [{ $skip: defaultTo(pagination.skip, 1) }, { $limit: defaultTo(pagination.limit, 1) }],
+        data: [
+          { $skip: defaultTo(pagination.skip, 1) },
+          { $limit: defaultTo(pagination.limit, 1) },
+          // Último Payment de cada crédito: va después de paginar para que
+          // solo se busque para los créditos de la página y no para todos.
+          {
+            $lookup: {
+              from: CollectionNameEnum.PAYMENTS,
+              let: { creditId: "$_id" },
+              pipeline: [
+                { $match: { $expr: { $eq: ["$creditId", "$$creditId"] } } },
+                { $sort: { createdAt: -1 } },
+                { $limit: 1 },
+                { $project: { _id: 0, createdAt: 1, transactionStatus: 1, total: 1 } }
+              ],
+              as: "lastPayment",
+            },
+          },
+          { $unwind: { path: "$lastPayment", preserveNullAndEmptyArrays: true } }
+        ],
         totalCount: [{ $count: 'count' }],
       },
     }
