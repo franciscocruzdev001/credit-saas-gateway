@@ -4,6 +4,7 @@ import { TransactionStatusEnum } from "../../../infrastructure/TransactionStatus
 import { TransactionTypeEnum } from "../../../infrastructure/TransactionTypeEnum";
 import { CreationStatusEnum } from "../../../infrastructure/CreationStatusEnum";
 import { PaymentCategoryEnum } from "../../../infrastructure/PaymentCategoryEnum";
+import { TransactionSubTypeEnum } from "../../../infrastructure/TransactionSubtypeEnum";
 // 1. Define your Mongoose Schema
 const transactionsSchema = new Schema({
     transactionType: {
@@ -16,15 +17,7 @@ const transactionsSchema = new Schema({
         ], default: TransactionTypeEnum.DEPOSIT
     },
     transactionSubType: {
-        type: String, enum: [
-            CreationStatusEnum.NEW,
-            CreationStatusEnum.RENEWED,
-            PaymentCategoryEnum.CHARGE_PERIOD,
-            PaymentCategoryEnum.LIQUIDATION,
-            PaymentCategoryEnum.RENEWAL,
-            PaymentCategoryEnum.FIRST_CHARGE,
-            PaymentCategoryEnum.MORATORY,
-        ]
+        type: String, enum: TransactionSubTypeEnum
     },
     status: {
         type: String, enum: [

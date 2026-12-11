@@ -8,9 +8,12 @@ import { SearchTransactionsByUserRequest } from "../types/SearchTransactionsByUs
 import { CreateTransactionByEmployeeRequest } from "../types/CreateTransactionByEmployeeRequest";
 import { AuthorizationContext } from "../types/AuthorizationContext";
 import { authMiddleware, type AuthenticatedRequest } from "../infrastructure/AuthMiddleware";
+import { IExpenseService } from "../repository/IExpenseService";
+import { CompanyExpenses } from "../types/CompanyExpenses";
 
 export const transactionRouter: Router = Router();
 const transactionService = containerApp.get<ITransactionService>(TYPES.TransactionService);
+const expenseService = containerApp.get<IExpenseService>(TYPES.ExpenseService);
 
 // POST endpoint searchTransactions by filter fields
 transactionRouter.post("/searchTransactions", async (req: Request<SearchTransactionsRequest>, res: Response) => {
@@ -160,6 +163,43 @@ transactionRouter.post("/createTransactionByEmployee", authMiddleware, async (re
     res.status(200).json(datos);
   } catch (error) {
     console.error("Error en /createTransactionByEmployee:", error);
+    // 4. Manejo de errores si el Observable falla o está vacío
+    res.status(500).json({ error: 'Ocurrió un error al procesar la solicitud' });
+  }
+});
+
+// POST endpoint createCompanyExpense: gasto registrado por el cobrador (retiro de su wallet)
+transactionRouter.post("/createCompanyExpense", authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+
+  if (req.body === undefined || req.body == null) {
+    res.status(400).json({ error: 'La solicitud no cuenta con los parametros solicitados' });
+    return;
+  }
+  try {
+    console.log("/createCompanyExpense-req.body: ", req.body);
+    const request: CompanyExpenses = req.body;
+
+    // 1. El userId, creditorCompanyId, walletId y accountNumber vienen del JWT
+    // (req.user), nunca del body
+    const authorizationContext: AuthorizationContext = {
+      userId: req.user?.userId ?? '',
+      creditorCompanyId: req.user?.creditorCompanyId ?? '',
+      ...(req.user?.walletId ? { walletId: req.user.walletId } : {}),
+      ...(req.user?.accountNumber ? { accountNumber: req.user.accountNumber } : {}),
+    };
+    const result: Observable<boolean> = expenseService.createCompanyExpense(request, authorizationContext);
+
+    // 2. Convierte el Observable a Promesa y espera el primer valor emitido
+    const datos = await firstValueFrom(
+      result.pipe(
+        map((respuesta) => ({ mensaje: 'Gasto registrado', data: respuesta }))
+      )
+    );
+
+    // 3. Envía la respuesta al cliente
+    res.status(200).json(datos);
+  } catch (error) {
+    console.error("Error en /createCompanyExpense:", error);
     // 4. Manejo de errores si el Observable falla o está vacío
     res.status(500).json({ error: 'Ocurrió un error al procesar la solicitud' });
   }

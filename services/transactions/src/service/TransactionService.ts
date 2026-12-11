@@ -28,8 +28,8 @@ import { TransactionChangeStatusBatchLogsMongoModel } from "../gateway/Transacti
 import { TransactionChangeStatusBatchModel } from "../schema/mongodb/models/TransactionChangeStatusBatchLogsModel";
 import { ILoggerGateway } from "../repository/ILoggerGateway";
 import { ICredits } from "../schema/mongodb/models/CreditsModel";
-import { CreationStatusEnum } from "../infrastructure/CreationStatusEnum";
-import { PaymentCategoryEnum } from "../infrastructure/PaymentCategoryEnum";
+import { TransactionSubType } from "../infrastructure/TransactionSubtypeEnum";
+import { CompanyExpensesMongoModel } from "../gateway/CompanyExpensesMongoModel";
 
 @injectable()
 export class TransactionService implements ITransactionService {
@@ -40,6 +40,7 @@ export class TransactionService implements ITransactionService {
     private readonly _creditMongoModel: CreditMongoModel;
     private readonly _paymentsMongoModel: PaymentsMongoModel;
     private readonly _transactionChangeStatusBatchLogsMongoModel: TransactionChangeStatusBatchLogsMongoModel;
+    private readonly _companyExpensesMongoModel: CompanyExpensesMongoModel;
 
     constructor(
         @inject(TYPES.MongoGateway) mongodb: IMongoGateway,
@@ -48,7 +49,8 @@ export class TransactionService implements ITransactionService {
         @inject(TYPES.WalletsMongoModel) walletsMongoModel: WalletsMongoModel,
         @inject(TYPES.CreditMongoModel) creditMongoModel: CreditMongoModel,
         @inject(TYPES.PaymentsMongoModel) paymentsMongoModel: PaymentsMongoModel,
-        @inject(TYPES.TransactionChangeStatusBatchLogsMongoModel) transactionChangeStatusBatchLogsMongoModel: TransactionChangeStatusBatchLogsMongoModel
+        @inject(TYPES.TransactionChangeStatusBatchLogsMongoModel) transactionChangeStatusBatchLogsMongoModel: TransactionChangeStatusBatchLogsMongoModel,
+        @inject(TYPES.CompanyExpensesMongoModel) companyExpensesMongoModel: CompanyExpensesMongoModel
     ) {
         this._mongodb = mongodb;
         this._logger = logger;
@@ -57,6 +59,7 @@ export class TransactionService implements ITransactionService {
         this._creditMongoModel = creditMongoModel;
         this._paymentsMongoModel = paymentsMongoModel;
         this._transactionChangeStatusBatchLogsMongoModel = transactionChangeStatusBatchLogsMongoModel;
+        this._companyExpensesMongoModel = companyExpensesMongoModel;
     }
 
     /*public searchTransactions(
@@ -706,7 +709,7 @@ export class TransactionService implements ITransactionService {
 
     private _processUpdateEntityByTransactionType(trasactionBasicApproveInfo: TransactionBasicApproveInfo, transactionStatus: TransactionStatusEnum): Observable<boolean> {
         //Si no existe mapeo, eso indica que no se requiere actualizar ninguna entidad
-        const entityBuildUpdate: ((amountTransaction: number, transactionSubType?: CreationStatusEnum | PaymentCategoryEnum) => UpdateQueryFiltersByEntity) | undefined =
+        const entityBuildUpdate: ((amountTransaction: number, transactionSubType?: TransactionSubType) => UpdateQueryFiltersByEntity) | undefined =
             isEqual(transactionStatus, TransactionStatusEnum.APPROVED) ?
                 ENTITY_OPERATION_BUID_UPDATE[trasactionBasicApproveInfo.transactionType] :
                 isEqual(transactionStatus, TransactionStatusEnum.CANCELLED) ?
@@ -716,12 +719,12 @@ export class TransactionService implements ITransactionService {
         if (!entityBuildUpdate) return of(true)
 
 
-        console.log("transactionSubtype:",trasactionBasicApproveInfo.transactionSubType);
+        console.log("transactionSubtype:", trasactionBasicApproveInfo.transactionSubType);
         const entityOperationBuild: UpdateQueryFiltersByEntity = defaultTo(
             entityBuildUpdate,
-            (amountTransaction: number, transactionSubType?: CreationStatusEnum | PaymentCategoryEnum) => ({})
+            (amountTransaction: number, transactionSubType?: TransactionSubType) => ({})
         )(trasactionBasicApproveInfo.amountTransaction, trasactionBasicApproveInfo.transactionSubType
-            ? trasactionBasicApproveInfo.transactionSubType as CreationStatusEnum | PaymentCategoryEnum
+            ? trasactionBasicApproveInfo.transactionSubType as TransactionSubType
             : undefined);
 
         return of(1).pipe(
@@ -745,7 +748,13 @@ export class TransactionService implements ITransactionService {
                                     ? { updatePipeline: true }
                                     : undefined
                             )
-                            : of(false)
+                            : of(false),
+
+                    // No todos los retiros son gastos: si no hay gasto ligado no debe fallar la aprobación
+                    expensesQuery:
+                        entityOperationBuild.expensesQuery ?
+                            this._companyExpensesMongoModel.updateOne({ transactionId: trasactionBasicApproveInfo.transactionId }, entityOperationBuild.expensesQuery).pipe(map(() => true)) :
+                            of(false)
                 })
             ),
             map((updatesEntitiesModel: EntityUpdateResult) => (
