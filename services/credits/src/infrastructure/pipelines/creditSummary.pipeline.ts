@@ -3,6 +3,7 @@ import { ICredits } from "../../schema/mongodb/models/CreditsModel";
 import { CollectionNameEnum } from "../CollectionNameEnum";
 import { TransactionStatusEnum } from "../TransactionStatusEnum";
 import { CreationStatusEnum } from "../CreationStatusEnum";
+import { PaymentCategoryEnum } from "../PaymentCategoryEnum";
 
 export interface CreditSummaryPipelineParams {
     creditFilters: QueryFilter<ICredits>;
@@ -81,7 +82,9 @@ export const buildCreditSummaryPipeline = (
 
           {
             $project: {
-              _id: 1
+              _id: 1,
+              //  separa los moratorios de los cobros normales
+              paymentCategory: 1
             }
           }
         ],
@@ -101,8 +104,28 @@ export const buildCreditSummaryPipeline = (
 
         _id: "$chargeRules.chargeFrequency",
 
+        // Pagos cobrados que NO son moratorio (cuentan como tarjeta cobrada)
         collected: {
-          $sum: { $size: "$payments" }
+          $sum: {
+            $size: {
+              $filter: {
+                input: "$payments",
+                cond: { $ne: ["$$this.paymentCategory", PaymentCategoryEnum.MORATORY] }
+              }
+            }
+          }
+        },
+
+        // Pagos de moratorio, se cuentan aparte para no pagarlos como tarjeta
+        collectedMoratory: {
+          $sum: {
+            $size: {
+              $filter: {
+                input: "$payments",
+                cond: { $eq: ["$$this.paymentCategory", PaymentCategoryEnum.MORATORY] }
+              }
+            }
+          }
         },
 
         new: {
@@ -149,6 +172,8 @@ export const buildCreditSummaryPipeline = (
         chargeFrequency: "$_id",
 
         collected: 1,
+
+        collectedMoratory: 1,
 
         new: 1,
 

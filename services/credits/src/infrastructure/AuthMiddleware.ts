@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import * as jwt from "jsonwebtoken";
 import { get } from "lodash";
+import { PaymentRules } from "../types/AuthorizationContext";
 
 export interface AuthenticatedUser {
     userId: string;
@@ -10,6 +11,7 @@ export interface AuthenticatedUser {
     permissions: string[];
     walletId?: string;
     accountNumber?: string;
+    paymentRules?: PaymentRules;
 }
 
 export interface AuthenticatedRequest extends Request {

@@ -30,6 +30,12 @@
             "type": "string"
           }
         },
+         "chargeFrequency": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "createdRangeDate": {
           "type": "object",
           "additionalProperties": false,

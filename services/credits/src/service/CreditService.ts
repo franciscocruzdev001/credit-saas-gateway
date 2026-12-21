@@ -43,7 +43,9 @@ import { chargeFrequencyEnum } from "../infrastructure/ChargeFrequencyEnum";
 import { OldDayEnum } from "../infrastructure/OldDayEnum";
 import { ChargeFrequencyDateCatalog } from "../infrastructure/catalogs/ChargeFrequencyDateCatalog";
 import { Payments } from "../types/Payments";
-import { AuthorizationContext } from "../types/AuthorizationContext";
+import { AuthorizationContext, Commissions } from "../types/AuthorizationContext";
+import { CreditSummaryRow } from "../types/CreditSummaryRow";
+import { CommissionActivityEnum } from "../infrastructure/CommissionActivityEnum";
 import { GetCreditTotalsRequest } from "../types/GetCreditTotalsRequest";
 import { ILoggerGateway } from "../repository/ILoggerGateway";
 import { PaymentCategoryEnum } from "../infrastructure/PaymentCategoryEnum";
@@ -52,6 +54,13 @@ import { GetCreditSummaryRequest } from "../types/GetCreditSummaryRequest";
 import { UserRoleEmployeeSummaryCatalog } from "../infrastructure/catalogs/UserRoleEmployeeSummaryCatalog";
 import { GetCreditPaymentsAndIncidentsRequest } from "../types/GetCreditPaymentsAndIncidentsRequest";
 import { UserRoleCreditPaymentsAndIncidentsCatalog } from "../infrastructure/catalogs/UserRoleCreditPaymentsAndIncidentsCatalog";
+import { Contact } from "../types/Customers";
+import { ParsedCustomer } from "../types/ParsedCustomer";
+import { CustomerDuplicateMatch } from "../types/CustomerDuplicateMatch";
+import { CustomerIssueSeverityEnum } from "../infrastructure/CustomerIssueSeverityEnum";
+import { tokenizeCustomer } from "../infrastructure/customerAnalyzer/CustomerLexer";
+import { parseCustomer } from "../infrastructure/customerAnalyzer/CustomerParser";
+import { findDuplicateCustomers } from "../infrastructure/customerAnalyzer/CustomerSemantic";
 
 @injectable()
 export class CreditService implements ICreditService {
@@ -100,13 +109,22 @@ export class CreditService implements ICreditService {
         const customerName: string = get(creditCustomer.credit, "customerName", "").trim();
 
         return of(true).pipe(
-            mergeMap(() =>
+            // Paso nuevo: si el formulario trae cliente, verificar si ya existe;
+            // si no trae, se usa el customerId que eligió la app
+            mergeMap(() => {
+                if (!isUndefined(customer)) {
+                    return this._findExistingCustomer(customer, creditorCompanyId, userId);
+                }
+
+                return of(get(creditCustomer.credit, "customerId", ""));
+            }),
+            mergeMap((customerId: string) =>
                 //Validate if customer form contain info
-                iif(() => !isUndefined(customer),
+                iif(() => !isUndefined(customer) && isEmpty(customerId),
                     //if customer form contain info, create customer withou wallet
-                    this._processNewCustomer(customer as Customers),
+                    this._processCustomer(customer as Customers),
                     //else customer form empty, get wallet info from customerId on credits form
-                    this._loadWalletInfo(CollectionNameEnum.CUSTOMERS, { customerId: get(creditCustomer.credit, "customerId", "") })
+                    this._loadWalletInfo(CollectionNameEnum.CUSTOMERS, { customerId })
                 )
             ),
             mergeMap((customerTransactionalInfo: WalletBasicInformation) =>
@@ -274,6 +292,7 @@ export class CreditService implements ICreditService {
         searchCreditsData: SearchCreditsRequest
     ): Observable<Object> {
         const salto = (get(searchCreditsData, "pagination.pageNumber", 1)) * get(searchCreditsData, "pagination.limit", 0)
+        
 
         console.log("searchCredits-searchCreditsData: ", searchCreditsData);
         console.log("searchCredits-salto: ", salto);
@@ -364,6 +383,13 @@ export class CreditService implements ICreditService {
                     creditFiltersForSummary,
                     startDate,
                     endDate
+                )
+            ),
+            // Las reglas de pago vienen del token (authorizationContext), 
+            map((summary: Object) =>
+                this._calculateCommissions(
+                    summary as CreditSummaryRow[],
+                    get(authorizationContext, "paymentRules.commissions", []) as Commissions[]
                 )
             )
         );
@@ -599,7 +625,45 @@ export class CreditService implements ICreditService {
         );
     }
 
-    private _processNewCustomer(customer: Customers): Observable<WalletBasicInformation> {
+    // Paso antes del create: verifica si el cliente del formulario ya existe entre los clientes
+    // del mismo cobrador. Regresa el customerId del existente, o "" si no existe.
+    // Existe = ERROR del semantic (nombre idéntico, o nombre parecido + mismo teléfono).
+    // creditorCompanyId y userId vienen del JWT (authorizationContext), no del body.
+    private _findExistingCustomer(
+        customer: Customers,
+        creditorCompanyId: string,
+        userId: string
+    ): Observable<string> {
+        return of(true).pipe(
+            // 1. Traer los clientes del mismo cobrador en la misma empresa
+            mergeMap(() =>
+                this._customerMongoModel.findDocuments({
+                    creditorCompanyId: new Types.ObjectId(creditorCompanyId),
+                    userId: new Types.ObjectId(userId)
+                })
+            ),
+            // 2. Pasarlos por lexer → parser → semantic y quedarse con el customerId del primer ERROR
+            map(({ documents }: { documents: ICustomers[] }) => {
+                const candidates: Record<string, ParsedCustomer> = Object.fromEntries(
+                    documents.map((doc: ICustomers) => [
+                        String(get(doc, "_id", "")),
+                        parseCustomer(tokenizeCustomer(get(doc, "contact", {}) as Contact))
+                    ])
+                );
+                const duplicate: CustomerDuplicateMatch | undefined =
+                    findDuplicateCustomers(parseCustomer(tokenizeCustomer(customer.contact)), candidates)
+                        .find((match: CustomerDuplicateMatch) => match.severity === CustomerIssueSeverityEnum.ERROR);
+
+                console.log(duplicate
+                    ? `Cliente existente encontrado: ${duplicate.displayName} (${duplicate.customerId}) [${duplicate.reasons.join(", ")}]`
+                    : "Cliente nuevo: no se encontró duplicado, se crea");
+
+                return duplicate ? duplicate.customerId : "";
+            })
+        );
+    }
+
+    private _processCustomer(customer: Customers): Observable<WalletBasicInformation> {
         return of(true).pipe(
             mergeMap(() =>
                 this._customerMongoModel.create({
@@ -744,6 +808,7 @@ export class CreditService implements ICreditService {
         console.log("buildSearchFiltersByCredits-filters:", filters);
         const userId: string = get(filters, "userId", "");
         const customerId: string = get(filters, "customerId", "");
+        const chargeFrequency: string[] = get(filters, "chargeFrequency", []);
         //manejamos como number el  startDateCreated endDateCreated igual que en transactions para filtrar por fecha 
         const startDateCreated: number | undefined = get(filters, "createdRangeDate.startDate", undefined);
         const endDateCreated: number | undefined = get(filters, "createdRangeDate.endDate", undefined);
@@ -752,6 +817,7 @@ export class CreditService implements ICreditService {
             ...omitBy({
                 userId: !isEmpty(userId) ? new Types.ObjectId(userId) : undefined,
                 customerId: !isEmpty(customerId) ? new Types.ObjectId(customerId) : undefined,
+                "chargeRules.chargeFrequency": !isEmpty(chargeFrequency) ? { $in: chargeFrequency } : undefined,
                 status: isEmpty(get(filters, "status", [])) ? undefined : {
                     $in: get(filters, "status", []),
                 },
@@ -785,6 +851,39 @@ export class CreditService implements ICreditService {
             amountDue,
             fixedCharge
         };
+    }
+
+    // Por cada frecuencia multiplica los conteos del resumen por su regla de pago.
+    // Si no hay regla para una actividad, esa comisión da $0.
+    private _calculateCommissions(
+        summary: CreditSummaryRow[],
+        commissions: Commissions[]
+    ) {
+        return summary.map((row) => {
+            const getAmount = (activity: CommissionActivityEnum) =>
+                get(
+                    commissions.find(
+                        (rule) =>
+                            rule.activity === activity &&
+                            rule.chargeFrequency === row.chargeFrequency
+                    ),
+                    "amount",
+                    0
+                );
+            const collectedCard = row.collected * getAmount(CommissionActivityEnum.COLLECTED_CARD);
+            const newCredit = row.new * getAmount(CommissionActivityEnum.NEW_CREDIT);
+            const renewal = row.renewed * getAmount(CommissionActivityEnum.RENEWAL);
+
+            return {
+                ...row,
+                commissions: {
+                    collectedCard,
+                    newCredit,
+                    renewal,
+                    total: collectedCard + newCredit + renewal
+                }
+            };
+        });
     }
 
 

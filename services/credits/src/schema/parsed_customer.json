@@ -1,0 +1,33 @@
+{
+    "$schema": "http://json-schema.org/draft-04/schema#",
+    "id": "http://ParsedCustomer",
+    "title": "ParsedCustomer",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "displayName": {
+            "type": "string",
+            "description": "Nombre completo como lo escribieron (con partículas), para mostrarlo"
+        },
+        "nameWords": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Palabras normalizadas de nombre + apellidos, sin partículas (se comparan)"
+        },
+        "addressWords": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Palabras normalizadas de la dirección, sin partículas"
+        },
+        "addressNumbers": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Números de la dirección"
+        },
+        "phone": {
+            "type": "string",
+            "description": "Teléfono válido de 10 dígitos; vacío si no hay, es de relleno o es inválido"
+        }
+    },
+    "required": ["displayName", "nameWords", "addressWords", "addressNumbers", "phone"]
+}

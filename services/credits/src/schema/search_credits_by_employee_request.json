@@ -30,6 +30,10 @@
                 },
                 "transactionId": {
                     "type": "string"
+                },
+                "withoutPaymentInPeriod": {
+                    "type": "boolean",
+                    "description": "true: solo créditos sin pago aprobado en el periodo de cobro vigente"
                 }
             }
         },

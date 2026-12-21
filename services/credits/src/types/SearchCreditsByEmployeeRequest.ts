@@ -14,6 +14,10 @@ export interface FiltersItems {
     generalSearch?:     string;
     transactionId?:     string;
     userId?:            string;
+    /**
+     * true: solo créditos sin pago aprobado en el periodo de cobro vigente
+     */
+    withoutPaymentInPeriod?: boolean;
 }
 
 export interface Pagination {

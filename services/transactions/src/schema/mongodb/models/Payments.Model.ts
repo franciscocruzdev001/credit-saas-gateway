@@ -30,6 +30,9 @@ const paymentsSchema = new Schema({
     transactionId: { type: Schema.Types.ObjectId, ref: "Transactions", required: true }
 }, { timestamps: true });
 
+// Índice para buscar los pagos de un crédito por fecha
+paymentsSchema.index({ creditId: 1, createdAt: 1 });
+
 export type IPayments = InferSchemaType<typeof paymentsSchema> & { _id?: Types.ObjectId };
 
 export const PaymentsModel = model<IPayments>(CollectionNameEnum.PAYMENTS, paymentsSchema);

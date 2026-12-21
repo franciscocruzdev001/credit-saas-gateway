@@ -1,0 +1,31 @@
+{
+    "$schema": "http://json-schema.org/draft-04/schema#",
+    "id": "http://CreditSummaryRow",
+    "title": "CreditSummaryRow",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "chargeFrequency": {
+            "type": "string"
+        },
+        "collected": {
+            "type": "number"
+        },
+        "collectedMoratory": {
+            "type": "number"
+        },
+        "new": {
+            "type": "number"
+        },
+        "renewed": {
+            "type": "number"
+        }
+    },
+    "required": [
+        "chargeFrequency",
+        "collected",
+        "collectedMoratory",
+        "new",
+        "renewed"
+    ]
+}

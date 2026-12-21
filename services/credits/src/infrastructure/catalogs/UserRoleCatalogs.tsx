@@ -7,6 +7,8 @@ import { ICustomers } from "../../schema/mongodb/models/Customers.Model";
 import { CreditStatusEnum } from "../CreditStatusEnum";
 import { TransactionStatusEnum } from "../TransactionStatusEnum";
 import { AuthorizationContext } from "../../types/AuthorizationContext";
+import { chargeFrequencyEnum } from "../ChargeFrequencyEnum";
+import { ChargeFrequencyDateCatalog } from "./ChargeFrequencyDateCatalog";
 
 export const UserRoleEmployeeCatalog: Record<string, (filters: FiltersItems ,  authorizationContext: AuthorizationContext) => {
     creditsFilters: QueryFilter<ICredits>,
@@ -18,10 +20,22 @@ export const UserRoleEmployeeCatalog: Record<string, (filters: FiltersItems ,  a
         const chargeFrequency: string[] = get(filters, "chargeFrequency", []);
         const creditId: string = get(filters, "creditId", "");
         const transactionId: string = get(filters, "transactionId", "");
+        const withoutPaymentInPeriod: boolean = get(filters, "withoutPaymentInPeriod", false);
         const creditOrConditions = [
             ...(!isEmpty(creditId) ? [{ _id: new Types.ObjectId(creditId) }] : []),
             ...(!isEmpty(transactionId) ? [{ transactionId: new Types.ObjectId(transactionId) }] : [])
         ];
+        // Inicio del periodo de cobro vigente: hoy (daily) y último lunes (weekly)
+        const dailyPeriodStart: Date = ChargeFrequencyDateCatalog[chargeFrequencyEnum.DAILY]!({}).startDateChargeConfig;
+        const weeklyPeriodStart: Date = ChargeFrequencyDateCatalog[chargeFrequencyEnum.WEEKLY]!({}).startDateChargeConfig;
+        // Sin pago aprobado en el periodo; null también cubre a los que no tienen el campo
+        const withoutPaymentCondition = {
+            $or: [
+                { lastPaymentDateApproved: null },
+                { "chargeRules.chargeFrequency": chargeFrequencyEnum.DAILY, lastPaymentDateApproved: { $lt: dailyPeriodStart } },
+                { "chargeRules.chargeFrequency": chargeFrequencyEnum.WEEKLY, lastPaymentDateApproved: { $lt: weeklyPeriodStart } }
+            ]
+        };
         return {
             creditsFilters: {
                 creditorCompanyId: new Types.ObjectId(get(authorizationContext, "creditorCompanyId", "000000000000000000000000")),
@@ -34,7 +48,9 @@ export const UserRoleEmployeeCatalog: Record<string, (filters: FiltersItems ,  a
                     // guarda en minúsculas (ej. "weekly", "daily") en la base de datos
                     "chargeRules.chargeFrequency": !isEmpty(chargeFrequency) ? { $in: chargeFrequency.map((f) => f.toLowerCase()) } : undefined,
                     // Navegación desde Transacciones
-                    $or: creditOrConditions.length > 0 ? creditOrConditions : undefined
+                    $or: creditOrConditions.length > 0 ? creditOrConditions : undefined,
+                    // Va en $and para no sobrescribir el $or de arriba
+                    $and: withoutPaymentInPeriod ? [withoutPaymentCondition] : undefined
                 }, (value) => {
                     return isNil(value) || isUndefined(value) || (isObject(value) && isEmpty(value));
                 }) as QueryFilter<ICredits>
@@ -59,10 +75,22 @@ export const UserRoleEmployeeCatalog: Record<string, (filters: FiltersItems ,  a
         const chargeFrequency: string[] = get(filters, "chargeFrequency", []);
         const creditId: string = get(filters, "creditId", "");
         const transactionId: string = get(filters, "transactionId", "");
+        const withoutPaymentInPeriod: boolean = get(filters, "withoutPaymentInPeriod", false);
         const creditOrConditions = [
             ...(!isEmpty(creditId) ? [{ _id: new Types.ObjectId(creditId) }] : []),
             ...(!isEmpty(transactionId) ? [{ transactionId: new Types.ObjectId(transactionId) }] : [])
         ];
+        // Inicio del periodo de cobro vigente: hoy (daily) y último lunes (weekly)
+        const dailyPeriodStart: Date = ChargeFrequencyDateCatalog[chargeFrequencyEnum.DAILY]!({}).startDateChargeConfig;
+        const weeklyPeriodStart: Date = ChargeFrequencyDateCatalog[chargeFrequencyEnum.WEEKLY]!({}).startDateChargeConfig;
+        // Sin pago aprobado en el periodo; null también cubre a los que no tienen el campo
+        const withoutPaymentCondition = {
+            $or: [
+                { lastPaymentDateApproved: null },
+                { "chargeRules.chargeFrequency": chargeFrequencyEnum.DAILY, lastPaymentDateApproved: { $lt: dailyPeriodStart } },
+                { "chargeRules.chargeFrequency": chargeFrequencyEnum.WEEKLY, lastPaymentDateApproved: { $lt: weeklyPeriodStart } }
+            ]
+        };
         return {
             creditsFilters: {
                 // CREDIT_COLLECTOR: creditorCompanyId y userId salen exclusivamente del
@@ -75,7 +103,9 @@ export const UserRoleEmployeeCatalog: Record<string, (filters: FiltersItems ,  a
                     // Se normaliza a minúsculas por la misma razón que en MANAGER
                     "chargeRules.chargeFrequency": !isEmpty(chargeFrequency) ? { $in: chargeFrequency.map((f) => f.toLowerCase()) } : undefined,
                     // Navegación desde Transacciones
-                    $or: creditOrConditions.length > 0 ? creditOrConditions : undefined
+                    $or: creditOrConditions.length > 0 ? creditOrConditions : undefined,
+                    // Va en $and para no sobrescribir el $or de arriba
+                    $and: withoutPaymentInPeriod ? [withoutPaymentCondition] : undefined
                 }, (value) => {
                     return isNil(value) || isUndefined(value) || (isObject(value) && isEmpty(value));
                 }) as QueryFilter<ICredits>

@@ -4,11 +4,12 @@ import { CollectionNameEnum } from "../CollectionNameEnum";
 import { TransactionStatusEnum } from "../TransactionStatusEnum";
 import { PaymentCategoryEnum } from "../PaymentCategoryEnum";
 import { CreditStatusEnum } from "../CreditStatusEnum";
+import { ChargeStatusEnum } from "../ChargeStatusEnum";
 
 export interface CreditTotalsPipelineParams {
-    creditFilters: QueryFilter<ICredits>;
-    startDate: Date;
-    endDate: Date;
+  creditFilters: QueryFilter<ICredits>;
+  startDate: Date;
+  endDate: Date;
 }
 
 // Totales del periodo: por cobrar, cobrado, otros y pendiente (getCreditTotals).
@@ -75,7 +76,7 @@ export const buildCreditTotalsPipeline = (
               // Solo pagos aprobados
               transactionStatus:
                 TransactionStatusEnum.APPROVED,
-                //paymentCategory: PaymentCategoryEnum.CHARGE_PERIOD
+              //paymentCategory: PaymentCategoryEnum.CHARGE_PERIOD
 
             },
           },
@@ -152,17 +153,49 @@ export const buildCreditTotalsPipeline = (
         totalToCollect: {
           $sum: {
             $cond: [
-              { $eq: ["$status", CreditStatusEnum.CHARGE_PROCESS] },
+              {
+                $and: [
+                  { $eq: ["$status", CreditStatusEnum.CHARGE_PROCESS] },
+                  { $ne: ["$chargeStatus", ChargeStatusEnum.SLOW_PAY] }
+                ]
+              },
               "$fixedCharge",
               0
             ]
           }
         },
-
-        totalCollected: {
-          $sum: "$paidAmount"
+        totalToCollectSlowPay: {
+          $sum: {
+            $cond: [
+              {
+                $and: [
+                  { $eq: ["$status", CreditStatusEnum.CHARGE_PROCESS] },
+                  { $eq: ["$chargeStatus", ChargeStatusEnum.SLOW_PAY] }
+                ]
+              },
+              "$fixedCharge",
+              0
+            ]
+          }
         },
-
+        totalCollected: {
+          $sum: {
+            $cond: [
+              { $ne: ["$chargeStatus", ChargeStatusEnum.SLOW_PAY] },
+              "$paidAmount",
+              0
+            ]
+          }
+        },
+        totalCollectSlowPay: {
+          $sum: {
+            $cond: [
+              { $eq: ["$chargeStatus", ChargeStatusEnum.SLOW_PAY] },
+              "$paidAmount",
+              0
+            ]
+          }
+        },
         totalOthers: {
           $sum: "$otherAmount"
         }
@@ -181,6 +214,10 @@ export const buildCreditTotalsPipeline = (
         totalCollected: 1,
 
         totalOthers: 1,
+
+        totalToCollectSlowPay: 1,
+
+        totalCollectSlowPay: 1,
 
         totalPending: {
           $max: [

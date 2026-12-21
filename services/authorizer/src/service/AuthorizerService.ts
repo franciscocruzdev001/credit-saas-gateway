@@ -302,7 +302,8 @@ export class AuthorizerService implements IAuthorizerService {
                         walletId,
                         accountNumber,
                         walletSnapshot,
-
+                        // Reglas de pago de la empresa (comisiones) para el cálculo de nómina en credits
+                        paymentRules: get(creditorCompany, "paymentRules", { commissions: [] }),
                     },
                     jwtSecret,
                     { expiresIn: jwtExpiresIn } as jwt.SignOptions

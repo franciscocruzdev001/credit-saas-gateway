@@ -4,6 +4,7 @@ export interface SearchCreditsRequest {
 }
 
 export interface FiltersItems {
+    chargeFrequency?:   string[];
     createdRangeDate?:  CreatedRangeDate;
     creditorCompanyId:  string;
     customerId?:        string;

@@ -3,6 +3,7 @@ export interface CreditorCompanies {
     companyName?:  string;
     created?:      number;
     email?:        string;
+    paymentRules?: PaymentRules;
     phoneNumber?:  string;
     socialReason?: string;
 }
@@ -17,12 +18,15 @@ export interface ChargeRules {
     renovationPeriod?:  number;
 }
 
-export enum ChargeDay {
-    Friday = "friday",
-    Monday = "monday",
-    Saturday = "saturday",
-    Sunday = "sunday",
-    Thursday = "thursday",
-    Tuesday = "tuesday",
-    Wednesday = "wednesday",
+export type ChargeDay = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+
+export interface PaymentRules {
+    commissions?: Commissions[];
+}
+
+export interface Commissions {
+    activity:         string;
+    amount:           number;
+    chargeFrequency?: string;
+    minPayments?:     number;
 }

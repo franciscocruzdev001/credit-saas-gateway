@@ -214,6 +214,7 @@ creditRouter.post("/searchCreditsByEmployee", authMiddleware, async (req: Authen
       roles: req.user?.roles ?? [],
       ...(req.user?.walletId ? { walletId: req.user.walletId } : {}),
       ...(req.user?.accountNumber ? { accountNumber: req.user.accountNumber } : {}),
+      ...(req.user?.paymentRules ? { paymentRules: req.user.paymentRules } : {}),
     };
     // 1. Llama al método que devuelve el Observable
     const result: Observable<Object> = creditService.searchCreditsByEmployee(req.body, authorizationContext);

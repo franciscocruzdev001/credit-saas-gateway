@@ -51,6 +51,36 @@
                     }
                 }
             }
+        },
+        "paymentRules": {
+            "type": "object",
+            "title": "PaymentRules",
+            "additionalProperties": false,
+            "properties": {
+                "commissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "title": "Commissions",
+                        "additionalProperties": false,
+                        "properties": {
+                            "activity": {
+                                "type": "string"
+                            },
+                            "chargeFrequency": {
+                                "type": "string"
+                            },
+                            "amount": {
+                                "type": "number"
+                            },
+                            "minPayments": {
+                                "type": "number"
+                            }
+                        },
+                        "required": ["activity", "amount"]
+                    }
+                }
+            }
         }
     }
 }
