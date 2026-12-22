@@ -9,7 +9,7 @@ export interface CreditorCompanies {
 }
 
 export interface ChargeRules {
-    chargeDay?:         ChargeDay;
+    chargeDay?:         string;
     chargeFrequency?:   string;
     chargePeriods?:     string;
     comissionRate?:     number;
@@ -17,8 +17,6 @@ export interface ChargeRules {
     latePaymentCharge?: number;
     renovationPeriod?:  number;
 }
-
-export type ChargeDay = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
 
 export interface PaymentRules {
     commissions?: Commissions[];

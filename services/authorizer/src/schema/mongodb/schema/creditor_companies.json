@@ -34,8 +34,7 @@
                         "type": "string"
                     },
                     "chargeDay": {
-                        "type": "string",
-                        "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+                        "type": "string"
                     },
                     "renovationPeriod": {
                         "type": "number"
